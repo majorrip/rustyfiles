@@ -1803,6 +1803,26 @@ fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&s
 
 // ---------------------------------------------------------------- page
 
+/// The title of a page, with "(experimental)" after it where the whole page is.
+fn shown_title(sub: Sub) -> String {
+    let name = crate::i18n::t(nav::info(sub).shown_name());
+    if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() }
+}
+
+/// The one line under a page's title that says what is on it.
+fn page_blurb(p: &Palette, text: &'static str) -> AnyElement {
+    div()
+        .min_w_0()
+        .pb(space::SM)
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .text_sm()
+        .text_color(p.text_secondary)
+        .child(crate::i18n::t(text))
+        .into_any_element()
+}
+
 /// `lens_owner`: this page owns the window's settings lens (see `FolderView::lens_owner`); only then is the selected entry glass.
 pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, scroll: &ScrollHandle) -> AnyElement {
     use rf_ui::input::InputState;
@@ -1881,7 +1901,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         };
         (all, found)
     });
-    let counts: Option<HashMap<nav::Cat, usize>> = results.as_ref().map(|(_, found)| {
+    // (one page's own Changed list says nothing about the other categories: none is counted or dimmed for it, issue 6083)
+    let page_changed = filter_page.filter(|_| !page_shown && !searchable && filter == Some(crate::settings_changed::Filter::Changed));
+    let counts: Option<HashMap<nav::Cat, usize>> = results.as_ref().filter(|_| page_changed.is_none()).map(|(_, found)| {
         let mut m = HashMap::new();
         for (f, _) in found {
             *m.entry(nav::cat_of(f.sub)).or_insert(0) += 1;
@@ -2019,6 +2041,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     let cat_name = nav::CATS.iter().find(|c| c.0 == at.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
     let mut path: Option<AnyElement> = None;
     let mut blurb: Option<AnyElement> = None;
+    let mut title_chip: Option<AnyElement> = None;
     let (title, body): (String, Vec<AnyElement>) = if page_shown {
         match at.sub {
             // (a category with no sub-page on this system: the list does not show it, so nothing asks for it but an old link)
@@ -2029,21 +2052,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 if nav::subs(at.cat).len() > 1 {
                     path = Some(path_row(p, at.cat, cat_name));
                 }
-                let name = crate::i18n::t(info.shown_name());
-                let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
+                let title = shown_title(sub);
                 // the one line of what is on the page, under its title (design 4.2): the card that showed it went with the card lists
-                blurb = Some(
-                    div()
-                        .min_w_0()
-                        .pb(space::SM)
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_sm()
-                        .text_color(p.text_secondary)
-                        .child(crate::i18n::t(info.blurb))
-                        .into_any_element(),
-                );
+                blurb = Some(page_blurb(p, info.blurb));
                 let mut body = Vec::new();
                 // the strip of icons lists no pages: the open category's are pills under the title instead (design 4.2)
                 if strip && nav::subs(at.cat).len() > 1 {
@@ -2053,9 +2064,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 if let Some(line) = crate::settings_spec::moved_line(sub) {
                     body.push(typography::CAPTION.apply(div()).pb(space::SM).text_color(p.text_secondary).child(line).into_any_element());
                 }
-                // (the page's own "Changed N", design 4.2, M29: the Changed view of this page)
+                // (the page's own "Changed N" sits at the right of its title so it never pushes rows down, issue 6083)
                 if sub != Sub::Overview {
-                    body.extend(crate::settings_changed::page_chip(p, &s, &crate::look::config::get(cx).clone(), sub));
+                    title_chip = crate::settings_changed::page_chip(p, &s, &crate::look::config::get(cx).clone(), sub, false);
                 }
                 if sub == Sub::Overview {
                     // (no setting of its own: nothing to relate or to reset, design 4.10)
@@ -2078,7 +2089,17 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     } else {
         let (all, found) = results.unwrap_or_default();
         let mut rows: Vec<AnyElement> = if box_in_page { vec![crate::text_menu::search(&search, p).w_full().into_any_element()] } else { Vec::new() };
-        if searchable || filter.is_some() {
+        if let Some(sub) = page_changed {
+            // The page filtered in place: its path, title and line stay, so its chip stays under the pointer that clicked it, and
+            // the Overview's filter bar does not take its place (issue 6083).
+            let cat = nav::cat_of(sub);
+            if nav::subs(cat).len() > 1 {
+                let name = nav::CATS.iter().find(|c| c.0 == cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
+                path = Some(path_row(p, cat, name));
+            }
+            blurb = Some(page_blurb(p, nav::info(sub).blurb));
+            title_chip = crate::settings_changed::page_chip(p, &s, &crate::look::config::get(cx).clone(), sub, true);
+        } else if searchable || filter.is_some() {
             rows.push(crate::settings_changed::chips(p, filter, filter_page));
         }
         rows.extend(if !searchable && filter == Some(crate::settings_changed::Filter::Changed) {
@@ -2093,8 +2114,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         } else {
             result_rows(p, found, &query)
         });
-        let title = match filter {
-            Some(f) if !searchable => f.heading_on(filter_page),
+        let title = match (page_changed, filter) {
+            (Some(sub), _) => shown_title(sub),
+            (None, Some(f)) if !searchable => f.heading_on(filter_page),
             _ => t!("Arama sonuçları").to_string(),
         };
         (title, rows)
@@ -2167,7 +2189,17 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                                     .size_full(),
                                 )
                                 .children(path)
-                                .child(typography::TITLE.apply(div()).when(crate::i18n::active().is_rtl(), |d| d.flex()).pb(space::SM).child(title))
+                                .child(
+                                    h_flex()
+                                        .w_full()
+                                        .min_w_0()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_3()
+                                        .pb(space::SM)
+                                        .child(typography::TITLE.apply(div()).min_w_0().when(crate::i18n::active().is_rtl(), |d| d.flex()).child(title))
+                                        .children(title_chip),
+                                )
                                 .children(blurb)
                                 .children(body),
                         )
@@ -6703,6 +6735,14 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Seçili öğelerin adları birlikte düzenlenir: kutuda yazılan ya da silinen hepsinde olur, sağ tık sıra numarası ve tarih ekler. Kapalıyken toplu yeniden adlandırma penceresi açılır.")),
         sw("multi-rename", p, s.rename_several_in_place, |s, v| s.rename_several_in_place = v),
     ));
+    let select_all = card(
+        p,
+        L::TextCursorInput,
+        t!("F2 ile birkaç öğe yeniden adlandırılırken adın tamamı seçili gelir"),
+        Some(t!("Kutu açıldığında adın tamamı seçili olur: yazılan ad eskisinin yerine geçer ve hepsi aynı adı alınca Windows Gezgini gibi numaralanır. Kapalıyken imleç adın sonuna konur ve yazılan sona eklenir.")),
+        sw("multi-rename-select-all", p, s.rename_several_select_all, |s, v| s.rename_several_select_all = v),
+    );
+    v.push(needs_on(p, "multi-rename-select-all-on", s.rename_several_in_place, t!("F2 birden çok öğeyi yerinde yeniden adlandırır"), select_all, |_, cx| settings::update(cx, |s| s.rename_several_in_place = true)));
     // (issue 5754: "Project(1).jpg, Project1.jpg, Project_01.jpg")
     let number = {
         use crate::settings::SameNameNumber as N;

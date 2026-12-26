@@ -1315,7 +1315,6 @@ impl StartView {
                         });
                         self.finish(cx);
                     }
-                    // (the quick search's alone: the Start panel's results have no calculations)
                     (Target::Calc { result }, _) => {
                         cx.write_to_clipboard(ClipboardItem::new_string(result.clone()));
                         self.finish(cx);
@@ -1975,7 +1974,10 @@ impl StartView {
                 Entry::Item(i) => i.section,
                 Entry::StartMain => Section::Files,
             };
-            if last != Some(section) {
+            if section == Section::Calc {
+                // (a sum's answer has no header, as in the quick search)
+                list = list.pt(px(8.));
+            } else if last != Some(section) {
                 last = Some(section);
                 // (a typed countdown has no title over it, as in the quick search)
                 if section != Section::Calc {
@@ -2126,7 +2128,7 @@ impl StartView {
 
     /// The power menu and the app menu, drawn over the panel with a backdrop that closes them. They are placed from the panel's real
     /// size (its window is shorter than the design size on a small screen), the power menu from the bottom edge.
-    fn render_overlays(&mut self, pal: Palette, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn render_overlays(&mut self, pal: Palette, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
         let dark = pal.mix < 0.5;
         let menu_fill = glass_watch::dock_panel_fill(dark, true);
@@ -2157,6 +2159,9 @@ impl StartView {
         };
         let dismiss = dismiss_listener;
         let backdrop = backdrop_of;
+        // ---- the open folder (under the app menu, which an app in it opens)
+        out.extend(self.render_folder(pal, view_w, view_h, window, cx));
+
         // A menu as wide as its longest row, never narrower than it was and never wider than the panel: a longer translation ran
         // out of the fixed width (Discord, 2026-12-09: Russian "Run as administrator" in a pinned app's menu).
         let (row_px, row_style) = (rems(0.875).to_pixels(window.rem_size()), window.text_style());
@@ -2168,9 +2173,6 @@ impl StartView {
             // the column's padding, the row's padding, the icon and the gap beside it
             (widest + 2.0 * 6.0 + 2.0 * 10.0 + 16.0 + 12.0 + 2.0).max(at_least).min((view_w - 16.0).max(at_least))
         };
-
-        // ---- the open folder (under the app menu, which an app in it opens)
-        out.extend(self.render_folder(pal, view_w, view_h, cx));
 
         // ---- the app menu
         if let Some(m) = &self.app_menu {

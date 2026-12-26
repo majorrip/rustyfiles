@@ -1925,8 +1925,19 @@ fn step_quick_look(forward: bool, cx: &mut App) {
     let Some((handle, view)) = look_owner(showing.as_deref(), cx) else { return };
     let done = handle
         .update(cx, |_, _, cx| {
+            // (over the files whose type DirectLook does not preview: landing on one would close the preview, issue 6176)
+            let filter = crate::look::system::LookFilter::from_settings(crate::look::config::get(cx));
             view.update(cx, |v, cx| {
-                v.step_selection(forward, cx);
+                let mut at = v.cursor_entry();
+                loop {
+                    v.step_selection(forward, cx);
+                    let now = v.cursor_entry();
+                    let shown = v.preview_target().is_none_or(|(p, _)| filter.allows(&p.to_string_lossy()));
+                    if shown || now == at {
+                        break;
+                    }
+                    at = now;
+                }
                 #[cfg(windows)]
                 if v.cloud_file().is_some() { cx.emit(FolderEvent::CloudFollow); }
             });
@@ -2260,10 +2271,13 @@ pub(crate) fn opens_in_look(path: &std::path::Path, cx: &App) -> bool {
     let s = cx.global::<crate::settings::Settings>();
     // a picture the preview filter leaves out (issue 5793) goes to its own app as any other file: sent to
     // DirectLook it was dropped by `show_filtered`, and Enter and the double click did nothing at all
-    let allowed = cx
-        .try_global::<crate::look::config::LookSettings>()
-        .is_none_or(|l| crate::look::system::LookFilter::from_settings(l).allows(&path.to_string_lossy()));
-    picture_opens_in_look(path, s.look_pictures_open, s.directlook_enabled, allowed)
+    // (the settings are in memory only once something asked for them: read here when nothing did yet)
+    let allowed = || {
+        use crate::look::{config::LookSettings, system::LookFilter};
+        let filter = cx.try_global::<LookSettings>().map_or_else(|| LookFilter::from_settings(&LookSettings::load()), LookFilter::from_settings);
+        filter.allows(&path.to_string_lossy())
+    };
+    picture_opens_in_look(path, s.look_pictures_open, s.directlook_enabled, true) && allowed()
 }
 
 /// `opens_in_look` without the settings around it. Pure.
@@ -5486,6 +5500,8 @@ impl Workspace {
         let target = self.active_tab().read(cx).preview_target().map(|(p, e)| (p, e.size));
         match (open, target) {
             (true, None) => return self.close_direct_look(cx),
+            // (a type the user left out of DirectLook: Space does nothing, issue 6179)
+            (false, Some((path, _))) if !crate::look::system::LookFilter::from_settings(crate::look::config::get(cx)).allows(&path.to_string_lossy()) => return,
             (_, Some((path, size))) => {
                 *LOOK_FOLLOWED.lock().unwrap() = Some(path.clone());
                 // an item inside an archive is extracted first; DirectLook decides whether to
@@ -5523,11 +5539,26 @@ impl Workspace {
     fn release_drive(&mut self, letter: char, cx: &mut Context<Self>) {
         let views: Vec<Entity<FolderView>> =
             self.tabs.iter().flat_map(|t| std::iter::once(t.left.clone()).chain(t.right.clone())).collect();
+        let now = std::time::Instant::now();
+        // Refresh the timestamp of panes still sitting on Home from an earlier release of this drive,
+        // and drop entries whose pane moved elsewhere so repeated locks do not expire them (issue 5738).
+        self.moved_off.retain_mut(|(l, weak, _, at)| {
+            if *l != letter {
+                return true;
+            }
+            let Some(v) = weak.upgrade() else { return false };
+            if *v.read(cx).location() == Location::Home {
+                *at = now;
+                true
+            } else {
+                false
+            }
+        });
         let mut moved = false;
         for v in views {
             let here = v.read(cx).location().path().is_some_and(|p| on_drive(p, letter));
             if here {
-                self.moved_off.push((letter, v.downgrade(), v.read(cx).location().clone(), std::time::Instant::now()));
+                self.moved_off.push((letter, v.downgrade(), v.read(cx).location().clone(), now));
                 v.update(cx, |v, cx| v.navigate(Location::Home, cx));
                 moved = true;
             }
@@ -12885,6 +12916,14 @@ fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool,
     if rf_win::dnd::is_invalid_drop_as(&sources, &dest, crate::ops::drop_transfer(&sources, &dest, ctrl, shift)) {
         return;
     }
+    // FileZilla's and WinSCP's stand-in folder (issues 5064 and 4376): copied now, before the drop returns
+    if crate::ops::drop_transfer(&sources, &dest, ctrl, shift) == rf_win::fileops::Transfer::Copy
+        && crate::status_center::copy_hook_stand_ins(&sources, &std::env::temp_dir())
+        && let Some(arrived) = copy_stand_ins_now(&sources, &dest)
+    {
+        after(arrived, cx);
+        return;
+    }
     let staged = staged_drop_dir(&sources, &std::env::temp_dir());
     let (sources, held) = hold_archiver_drop(sources, &std::env::temp_dir());
     let held = held.or(staged);
@@ -12902,6 +12941,42 @@ fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool,
         }
         after(arrived, cx)
     });
+}
+
+/// Copies the empty stand-in folders of a remote client's drag with Windows' engine, while the drop is still going on, and gives what
+/// came to `dest`. `None`: Windows' engine cannot be used here, and the drop goes on as any other.
+///
+/// WHY NOT LATER: the client's shell copy hook, which this copy calls, writes the destination down and stops the copy, and FileZilla
+/// reads it once, as soon as the drop returns, and removes the folder. The transfer started after that, so FileZilla never learned
+/// where to download to (issue 5064). The interface thread waits for it, as the drop has to, but no longer than the limit.
+#[cfg(windows)]
+fn copy_stand_ins_now(sources: &[PathBuf], dest: &Path) -> Option<Vec<PathBuf>> {
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(3);
+    let (from, to) = (sources.to_vec(), dest.to_path_buf());
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let targets: Vec<PathBuf> = from.iter().filter_map(|s| Some(to.join(s.file_name()?))).filter(|t| !t.exists()).collect();
+        let done = match rf_win::fileops::copy_quietly(&from, &to) {
+            // (a hook that took the folder over ends the copy as stopped: that is how it should go)
+            Err(e) if e.is::<rf_win::engine_guard::NoShellEngine>() => None,
+            Err(e) => {
+                log::info!("drop of a stand-in folder: {e:#}");
+                Some(Vec::new())
+            }
+            Ok(()) => Some(targets.into_iter().filter(|t| t.exists()).collect()),
+        };
+        let _ = tx.send(done);
+    });
+    rx.recv_timeout(LIMIT).unwrap_or_else(|_| {
+        log::warn!("drop of a stand-in folder: no answer from Windows' copy within {} s", LIMIT.as_secs());
+        Some(Vec::new())
+    })
+}
+
+/// Shell copy hooks are Windows' own.
+#[cfg(not(windows))]
+fn copy_stand_ins_now(_sources: &[PathBuf], _dest: &Path) -> Option<Vec<PathBuf>> {
+    None
 }
 
 /// The one staging folder under TEMP\rustyfiles-drop that every source sits in. Virtual files are written there at the drop
@@ -13130,6 +13205,22 @@ mod archiver_drop_tests {
     }
 
     /// A drop kept more than a day ago goes at the next sweep (every start); today's stays.
+    /// Issue 5064: the copy is over when the call returns (the drop returns after it), and says what came.
+    #[test]
+    fn a_stand_in_folder_is_copied_before_the_drop_returns() {
+        let base = std::env::temp_dir().join(format!("rf-stand-in-now-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (from, to) = (base.join("fz3-17"), base.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        // (`None`: a session without Windows' shell, where its engine cannot run)
+        if let Some(arrived) = super::copy_stand_ins_now(&[from], &to) {
+            assert_eq!(arrived, [to.join("fz3-17")]);
+            assert!(arrived[0].is_dir());
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn drops_older_than_a_day_are_swept() {
         let temp = std::env::temp_dir().join(format!("rf-archsweep-{}", std::process::id()));
