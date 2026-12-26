@@ -1,4 +1,4 @@
-//! The user's own to-dos and events in the clock's panel (`dock_agenda`): what a typed line means ("Dentist tomorrow at 3 pm"), and
+//! The user's own to-dos and events in the clock's panel (`dock_agenda`): what a typed line means ("Team lunch Friday at 1 pm"), and
 //! the list as it is kept. Pure: the text and the time come in.
 //!
 //! A line with a day or a time in it is an event; any other is a to-do. The words for days and times are read in English and Turkish,
@@ -340,8 +340,9 @@ mod tests {
     #[test]
     fn a_line_with_a_day_or_a_time_is_an_event() {
         for (typed, text, when) in [
-            ("Dentist at 3 pm tomorrow", "Dentist", "12-27 15:00"),
-            ("Dentist tomorrow 3:30pm", "Dentist", "12-27 15:30"),
+            ("Pick up Ada at 3 pm tomorrow", "Pick up Ada", "12-27 15:00"),
+            ("Team lunch Friday at 1 pm", "Team lunch", "01-01 13:00"),
+            ("Parcel tomorrow 3:30pm", "Parcel", "12-27 15:30"),
             ("Tomorrow, call Ada", "call Ada", "12-27"),
             ("Lunch with Bo at 1", "Lunch with Bo", "12-26 13:00"),
             ("Standup 9:15", "Standup", "12-27 09:15"),
@@ -355,7 +356,8 @@ mod tests {
             ("Water plants in 3 days", "Water plants", "12-29"),
             ("Tea in 20 minutes", "Tea", "12-26 11:23"),
             ("Movie tonight", "Movie", "12-26 20:00"),
-            ("Yarın saat 15 dişçi", "dişçi", "12-27 15:00"),
+            ("Yarın saat 15 kargo", "kargo", "12-27 15:00"),
+            ("Cuma 13:00 ekip yemeği", "ekip yemeği", "01-01 13:00"),
             ("Toplantı pazartesi 14:30", "Toplantı", "12-28 14:30"),
             ("Fatura 2 gün sonra", "Fatura", "12-28"),
         ] {
@@ -384,13 +386,14 @@ mod tests {
     fn the_list_keeps_what_was_written_and_a_broken_file_is_told_apart() {
         let today = now().date();
         let mut list = List::default();
-        for t in ["Buy milk", "Dentist tomorrow at 3 pm", "Call Ada"] {
+        for t in ["Buy milk", "Team lunch Friday at 1 pm", "Call Ada"] {
             list.add(parse(t, now()).unwrap(), today);
         }
         assert_eq!(list.todos().map(|i| (i.id, i.text.as_str())).collect::<Vec<_>>(), [(1, "Buy milk"), (3, "Call Ada")]);
-        let tomorrow = today + Duration::days(1);
-        let event = list.events(today, tomorrow).next().unwrap();
-        assert_eq!((event.day(), event.time().map(|t| t.hour())), (Some(tomorrow), Some(15)));
+        let friday = today + Duration::days(6);
+        assert_eq!(list.events(today, friday - Duration::days(1)).count(), 0);
+        let event = list.events(today, friday).next().unwrap();
+        assert_eq!((event.day(), event.time().map(|t| t.hour())), (Some(friday), Some(13)));
         list.toggle(1);
         assert_eq!(List::read(&list.write()).as_ref(), Some(&list));
         assert!(list.sweep() && !list.sweep());

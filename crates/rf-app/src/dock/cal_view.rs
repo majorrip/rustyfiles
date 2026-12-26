@@ -12,7 +12,7 @@
 //! (issue 3589: a lunar calendar has an event every day, and its dots hid the public holidays of the other one).
 //!
 //! THE USER'S OWN LIST (`agenda.rs`, Settings › Dock › "To-dos and events"). Under the events: the to-dos, each with a box to tick, and
-//! a line to write in. "Dentist tomorrow at 3 pm" becomes an event on that day, which is then the chosen one; a line without a day or a
+//! a line to write in. "Team lunch Friday at 1 pm" becomes an event on that day, which is then the chosen one; a line without a day or a
 //! time becomes a to-do. The user's own events stand with the calendars' as one more calendar, with a cross that takes them away. What
 //! was ticked goes when the panel closes.
 //!
@@ -334,7 +334,7 @@ impl CalView {
         self.other_clocks = clock::other_clocks();
         self.start_ticker(cx);
         if super::agenda::on() && self.write.is_none() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Yarın 15:00 dişçi, ya da bir yapılacak")));
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Cuma 13:00 ekip yemeği, ya da bir yapılacak")));
             self._write_sub = Some(cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
                 if matches!(ev, InputEvent::PressEnter { .. }) {
                     this.write_down(window, cx);

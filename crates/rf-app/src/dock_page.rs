@@ -1216,7 +1216,7 @@ fn tray_rows() -> Vec<Entry> {
             dock,
             L::ListChecks,
             t!("Saatin panelinde yapılacaklar ve etkinlikler"),
-            Some(t!("Takvimin altında yapılacaklar listesi ve yazı satırı olur. \"Yarın 15:00 dişçi\" o güne bir etkinlik ekler, tarihi olmayan bir satır yapılacaklara gider. Liste bu bilgisayarda kalır; hatırlatma yapılmaz.")),
+            Some(t!("Takvimin altında yapılacaklar listesi ve yazı satırı olur. \"Cuma 13:00 ekip yemeği\" o güne bir etkinlik ekler, tarihi olmayan bir satır yapılacaklara gider. Liste bu bilgisayarda kalır; hatırlatma yapılmaz.")),
             Control::Switch(|s| s.dock_agenda, |s, v| s.dock_agenda = v),
         ),
         e(
