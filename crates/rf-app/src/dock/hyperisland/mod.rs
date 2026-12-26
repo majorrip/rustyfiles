@@ -13,6 +13,7 @@
 //!
 //! WHAT RUNS. Nothing while nothing is shown: one timer to the model's next deadline, frames only while the capsule moves.
 
+mod codes;
 pub(crate) mod open;
 pub(crate) mod sources;
 mod view;
@@ -86,6 +87,7 @@ pub(crate) fn on_settings(cx: &mut App) {
         (false, true) => stop(cx),
         _ => {}
     }
+    codes::sync(cx);
 }
 
 /// The window's size, logical px: the widest capsule (with its circle) and the tallest expanded form, so that it never resizes while
@@ -136,6 +138,7 @@ pub(super) fn stop(cx: &mut App) {
         return;
     }
     let h = cx.remove_global::<Hyper>();
+    codes::sync(cx);
     let _ = h.window.update(cx, |_, window, _| window.remove_window());
     log::info!("hyperisland: stopped");
 }
