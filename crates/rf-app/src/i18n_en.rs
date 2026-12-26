@@ -1975,6 +1975,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Sekme menüsünden açılan oturum, yeni pencere yerine bu penceredeki sekmelerin yerini alır (kapanan sekmeler Ctrl+Shift+T ile geri gelir).", "A session opened from the tab menu replaces this window's tabs instead of opening a new window (the closed tabs come back with Ctrl+Shift+T)."),
     ("Kapalıyken HyperSearch bir şey yazılana kadar boş açılır", "When off, HyperSearch stays empty until something is typed"),
     ("Arama kısayolları", "Search shortcuts"),
+    ("Sitede ara", "Search a site"),
     ("Kısa bir kelimeyle doğrudan bir sitede arayın: yt lo-fi, gh rust, wiki, maps, so, reddit", "Search a site directly with a short word: yt lo-fi, gh rust, wiki, maps, so, reddit"),
     ("Çubuk görünümü", "Bar look"),
     ("Tam ekran uygulamaların üzerinde aç", "Open over full-screen apps"),

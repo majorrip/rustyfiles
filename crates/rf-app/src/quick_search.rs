@@ -2134,7 +2134,8 @@ pub(crate) fn section_title(s: Section) -> &'static str {
         Section::Files => t!("Dosyalar ve klasörler"),
         Section::Settings => t!("Ayarlar"),
         Section::Bookmarks => t!("Yer imleri"),
-        Section::Web | Section::Site => t!("Web"),
+        Section::Site => t!("Sitede ara"),
+        Section::Web => t!("Web"),
         // (no header: see `render`)
         Section::Calc => "",
     }
