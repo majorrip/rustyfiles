@@ -2451,6 +2451,8 @@ pub struct Settings {
     pub dock_system_load: bool,
     /// The GitHub user whose public contributions stand beside the clock; empty: none, and GitHub is not asked.
     pub dock_github_user: String,
+    /// How long the PC was used today, beside the clock (off). Programs' names and times are kept on this PC for seven days.
+    pub dock_screen_time: bool,
     /// The app's name under each icon of the middle island (off). Issue 137: "would really like to see app names under the icon".
     pub dock_labels: bool,
     /// One colour for the Dock's text, `#RRGGBB` (empty: the look's own, light on dark glass and dark on light glass). A user wanted
@@ -3353,6 +3355,7 @@ impl Default for Settings {
             dock_network_speed: false,
             dock_system_load: false,
             dock_github_user: String::new(),
+            dock_screen_time: false,
             dock_labels: false,
             dock_text_color: String::new(),
             dock_pins_left: false,

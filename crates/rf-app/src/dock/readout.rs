@@ -27,6 +27,7 @@ pub fn on(which: Readout, cx: &App) -> bool {
     cx.try_global::<Settings>().is_some_and(|s| match which {
         Readout::Load => s.dock_system_load,
         Readout::Github => !s.dock_github_user.trim().is_empty(),
+        Readout::ScreenTime => s.dock_screen_time,
     })
 }
 
@@ -35,6 +36,7 @@ pub fn turn_off(which: Readout, s: &mut Settings) {
     match which {
         Readout::Load => s.dock_system_load = false,
         Readout::Github => s.dock_github_user.clear(),
+        Readout::ScreenTime => s.dock_screen_time = false,
     }
 }
 
@@ -42,6 +44,7 @@ pub fn name(which: Readout) -> &'static str {
     match which {
         Readout::Load => crate::t!("Sistem yükü"),
         Readout::Github => "GitHub",
+        Readout::ScreenTime => crate::t!("Ekran süresi"),
     }
 }
 
@@ -49,6 +52,7 @@ pub fn icon(which: Readout) -> L {
     match which {
         Readout::Load => L::Cpu,
         Readout::Github => L::GitBranch,
+        Readout::ScreenTime => L::Clock,
     }
 }
 
@@ -57,14 +61,23 @@ pub fn follow(which: Readout, cx: &mut gpui::Context<RightIsland>) -> Task<()> {
     match which {
         Readout::Load => super::system_load::follow(cx),
         Readout::Github => super::github_activity::follow(cx),
+        Readout::ScreenTime => super::screen_time::follow(cx),
     }
 }
 
-/// The click.
+/// Its switch was turned off while the dock runs, and its task has ended.
+pub fn stopped(which: Readout) {
+    if which == Readout::ScreenTime {
+        super::screen_time::forget();
+    }
+}
+
+/// The click. (The screen time has nowhere to go: its tip says everything there is.)
 pub fn run(which: Readout, cx: &mut App) {
     match which {
         Readout::Load => super::actions::open_task_manager(),
         Readout::Github => super::github_activity::open(cx),
+        Readout::ScreenTime => {},
     }
 }
 
@@ -73,6 +86,7 @@ fn widest(which: Readout) -> &'static str {
     match which {
         Readout::Load => "CPU 100%",
         Readout::Github => "999 +999",
+        Readout::ScreenTime => "23:59",
     }
 }
 

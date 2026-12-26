@@ -41,11 +41,13 @@ pub enum Readout {
     Load,
     /// The GitHub contributions of a user.
     Github,
+    /// How long the PC was used today.
+    ScreenTime,
 }
 
 impl Readout {
     /// In the order the island draws them.
-    pub const ALL: [Readout; 2] = [Readout::Load, Readout::Github];
+    pub const ALL: [Readout; 3] = [Readout::Load, Readout::Github, Readout::ScreenTime];
 }
 
 impl Status {

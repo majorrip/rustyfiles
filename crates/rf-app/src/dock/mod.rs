@@ -89,6 +89,7 @@ pub(crate) mod panel_parts;
 mod plan;
 mod readout;
 mod github_activity;
+mod screen_time;
 pub(crate) mod popup_win;
 mod recent_apps;
 mod reorder;
