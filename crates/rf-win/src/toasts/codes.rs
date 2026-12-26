@@ -127,8 +127,12 @@ fn part_digits(text: &str) -> String {
         {
             out.push(' ');
         }
-        // (their full stops and commas part words too)
-        out.push(if matches!(c, '，' | '。' | '：' | '、' | '【' | '】' | '（' | '）') { ' ' } else { c });
+        // (their full stops and commas part words too, and stay punctuation: two numbers with one between them are not one long number)
+        match c {
+            '，' | '。' | '：' | '、' => out.push_str(", "),
+            '【' | '】' | '（' | '）' => out.push(' '),
+            _ => out.push(c),
+        }
         last = Some(c);
     }
     out
