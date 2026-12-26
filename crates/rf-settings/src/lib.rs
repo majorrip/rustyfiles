@@ -2574,6 +2574,8 @@ pub struct Settings {
     pub dock_hyperisland_hide_music_fullscreen: bool,
     /// "timer 10" or "focus 25" typed into HyperSearch or Start offers a countdown that HyperIsland shows (off).
     pub dock_timer: bool,
+    /// HyperIsland shows the login code a new notification has in it, and a click copies it (off).
+    pub dock_login_codes: bool,
     /// A middle click on a window's card in the hover preview asks that window to close, as on Windows' taskbar (off).
     pub dock_preview_middle_close: bool,
     /// A player's hover preview has previous, play / pause and next under its windows (off).
@@ -3392,6 +3394,7 @@ impl Default for Settings {
             dock_hyperisland_lock_keys: false,
             dock_hyperisland_hide_music_fullscreen: false,
             dock_timer: false,
+            dock_login_codes: false,
             dock_preview_middle_close: false,
             dock_preview_media: false,
             dock_middle_click_end_task: false,

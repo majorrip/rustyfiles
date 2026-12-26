@@ -37,6 +37,8 @@ pub enum Activity {
     LockKey { key: LockKey, on: bool },
     /// A countdown (`dock::timer`): the time left as it is shown, and the share of it that is left (1 to 0).
     Timer { focus: bool, text: String, share: f32, state: TimerState },
+    /// A login code stood in a notification of the program `app` (`toasts::codes`): a click copies it.
+    Code { code: String, app: String, copied: bool },
     /// All add-ons share one place, so a burst never fills the island.
     AddOn(notice::Notice),
 }
@@ -100,6 +102,7 @@ pub enum Kind {
     Transfer,
     LockKey,
     Timer,
+    Code,
     AddOn,
 }
 
@@ -116,6 +119,7 @@ impl Activity {
             Activity::Transfer { .. } => Kind::Transfer,
             Activity::LockKey { .. } => Kind::LockKey,
             Activity::Timer { .. } => Kind::Timer,
+            Activity::Code { .. } => Kind::Code,
             Activity::AddOn(_) => Kind::AddOn,
         }
     }
@@ -125,6 +129,7 @@ impl Activity {
             Activity::AddOn(n) => n.ms,
             // (the end is what the user waits for: long enough to be seen by one who looks up at the sound)
             Activity::Timer { state: TimerState::Done, .. } => 8000,
+            Activity::Code { copied: true, .. } => 1500,
             _ => duration_ms(self.kind()),
         }
     }
@@ -138,6 +143,8 @@ pub fn duration_ms(kind: Kind) -> u64 {
         // (a running operation is updated about once a second, each time with its time again: it stays while it runs)
         Kind::Transfer | Kind::Timer => 3000,
         Kind::AddOn => 4000,
+        // (the user goes to the page that asks for it first)
+        Kind::Code => 20_000,
     }
 }
 
@@ -394,7 +401,7 @@ pub fn compact_width(kind: Kind) -> f32 {
         Kind::Language => 96.0,
         Kind::Headset | Kind::Power | Kind::SafeToRemove => 240.0,
         Kind::Music => 320.0,
-        Kind::Transfer | Kind::AddOn => 300.0,
+        Kind::Transfer | Kind::AddOn | Kind::Code => 300.0,
         Kind::LockKey => 180.0,
         Kind::Timer => 200.0,
     }
@@ -417,6 +424,8 @@ pub fn content_width(a: &Activity) -> f32 {
         Activity::Power { percent, low, plugged } => chrome + if *plugged || *low { 92.0 } else { 46.0 } + percent.map_or(0.0, |_| 40.0),
         Activity::SafeToRemove { label, .. } => chrome + 90.0 + letters(label) * 6.5,
         Activity::Music { title, artist, .. } => chrome + letters(title) * 7.5 + letters(artist) * 6.5 + 24.0,
+        // (as wide copied as before: "Copied" takes the place of the program's name)
+        Activity::Code { code, app, .. } => chrome + letters(code) * 9.0 + letters(app).min(24.0) * 6.5 + 24.0,
         Activity::AddOn(n) => chrome + (letters(&n.title) * 7.5).max(letters(&n.app) * 6.5 + n.subtitle.as_deref().map_or(0.0, |s| 10.0 + letters(s) * 6.5)),
         // (running: the title, at most about 22 letters of it, then a level bar and the percent)
         Activity::Transfer { title, state: TransferState::Running, .. } => chrome + letters(title).min(22.0) * 7.5 + 130.0,
@@ -433,7 +442,7 @@ pub fn expanded_height(kind: Kind) -> f32 {
         Kind::Headset | Kind::Power | Kind::Language | Kind::SafeToRemove => 120.0,
         // (the words, the track's bar and the buttons)
         Kind::Music => 160.0,
-        Kind::Transfer | Kind::AddOn => 120.0,
+        Kind::Transfer | Kind::AddOn | Kind::Code => 120.0,
         // (the time, its line and the buttons)
         Kind::Timer => 150.0,
     }
@@ -572,6 +581,18 @@ mod tests {
         i.tick(8039);
         assert_eq!(i.compact().map(Activity::kind), Some(Kind::Timer), "the end stays long enough to be seen");
         i.tick(8040);
+        assert_eq!(i.form(), Form::Hidden);
+    }
+
+    #[test]
+    fn a_code_waits_for_its_click_and_goes_soon_after_it() {
+        let code = |copied| Activity::Code { code: "482913".into(), app: "Phone Link".into(), copied };
+        let mut i = Island::new();
+        i.push(code(false), 0);
+        assert!(!i.tick(19_999));
+        i.push(code(true), 19_999);
+        assert!(!i.tick(21_000));
+        assert!(i.tick(21_499));
         assert_eq!(i.form(), Form::Hidden);
     }
 
@@ -741,6 +762,7 @@ mod tests {
             Kind::Transfer,
             Kind::LockKey,
             Kind::Timer,
+            Kind::Code,
             Kind::AddOn,
         ] {
             assert!(!suppress_in_fullscreen(kind, true, true), "{kind:?} still shows in full screen");

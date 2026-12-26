@@ -265,6 +265,8 @@ fn icon_of(a: &Activity) -> L {
         Activity::Timer { state: TimerState::Paused, .. } => L::Pause,
         Activity::Timer { focus: true, .. } => L::BellOff,
         Activity::Timer { .. } => L::Timer,
+        Activity::Code { copied: true, .. } => L::CircleCheck,
+        Activity::Code { .. } => L::Copy,
         Activity::AddOn(n) => match n.icon {
             NoticeIcon::Check => L::CircleCheck,
             NoticeIcon::Copy => L::Copy,
@@ -300,6 +302,7 @@ fn words_of(a: &Activity) -> (String, Option<String>, Option<f32>) {
         Activity::LockKey { key, on } => (key.name().to_string(), Some(if *on { t!("Açık") } else { t!("Kapalı") }.to_string()), None),
         Activity::Timer { state: TimerState::Done, focus, .. } => (if *focus { t!("Odaklanma bitti") } else { t!("Süre doldu") }.to_string(), None, None),
         Activity::Timer { text, share, .. } => (text.clone(), None, Some(*share)),
+        Activity::Code { code, app, copied } => (code.clone(), Some(if *copied { t!("Kopyalandı").to_string() } else { app.clone() }), None),
         Activity::AddOn(n) => (n.title.clone(), n.subtitle.clone(), None),
     }
 }
@@ -416,6 +419,12 @@ impl Render for HyperView {
                         // (the first click's opening is called off: a double click only brings the next activity round)
                         this.pending_click = None;
                         cx.defer(|cx| super::apply(Event::Cycle, cx));
+                        return;
+                    }
+                    // (a code has nothing to open: the click is for copying it)
+                    if let Activity::Code { code, app, .. } = &a {
+                        let (code, app) = (code.clone(), app.clone());
+                        cx.defer(move |cx| super::codes::copy(code, app, cx));
                         return;
                     }
                     // Keep what was drawn under the pointer. Another notice can arrive before the timer fires.
