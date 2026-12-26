@@ -35,6 +35,8 @@ pub enum Activity {
     Transfer { title: String, fraction: Option<f32>, state: TransferState },
     /// A lock key was pressed: whether its lock is on now.
     LockKey { key: LockKey, on: bool },
+    /// A login code stood in a notification of the program `app` (`toasts::codes`): a click copies it.
+    Code { code: String, app: String, copied: bool },
     /// All add-ons share one place, so a burst never fills the island.
     AddOn(notice::Notice),
 }
@@ -89,6 +91,7 @@ pub enum Kind {
     Music,
     Transfer,
     LockKey,
+    Code,
     AddOn,
 }
 
@@ -104,6 +107,7 @@ impl Activity {
             Activity::Music { .. } => Kind::Music,
             Activity::Transfer { .. } => Kind::Transfer,
             Activity::LockKey { .. } => Kind::LockKey,
+            Activity::Code { .. } => Kind::Code,
             Activity::AddOn(_) => Kind::AddOn,
         }
     }
@@ -111,6 +115,7 @@ impl Activity {
     fn lifetime(&self) -> u64 {
         match self {
             Activity::AddOn(n) => n.ms,
+            Activity::Code { copied: true, .. } => 1500,
             _ => duration_ms(self.kind()),
         }
     }
@@ -124,6 +129,8 @@ pub fn duration_ms(kind: Kind) -> u64 {
         // (a running operation is updated about once a second, each time with its time again: it stays while it runs)
         Kind::Transfer => 3000,
         Kind::AddOn => 4000,
+        // (the user goes to the page that asks for it first)
+        Kind::Code => 20_000,
     }
 }
 
@@ -364,7 +371,7 @@ pub fn compact_width(kind: Kind) -> f32 {
         Kind::Language => 96.0,
         Kind::Headset | Kind::Power | Kind::SafeToRemove => 240.0,
         Kind::Music => 320.0,
-        Kind::Transfer | Kind::AddOn => 300.0,
+        Kind::Transfer | Kind::AddOn | Kind::Code => 300.0,
         Kind::LockKey => 180.0,
     }
 }
@@ -386,6 +393,8 @@ pub fn content_width(a: &Activity) -> f32 {
         Activity::Power { percent, low, plugged } => chrome + if *plugged || *low { 92.0 } else { 46.0 } + percent.map_or(0.0, |_| 40.0),
         Activity::SafeToRemove { label, .. } => chrome + 90.0 + letters(label) * 6.5,
         Activity::Music { title, artist, .. } => chrome + letters(title) * 7.5 + letters(artist) * 6.5 + 24.0,
+        // (as wide copied as before: "Copied" takes the place of the program's name)
+        Activity::Code { code, app, .. } => chrome + letters(code) * 9.0 + letters(app).min(24.0) * 6.5 + 24.0,
         Activity::AddOn(n) => chrome + (letters(&n.title) * 7.5).max(letters(&n.app) * 6.5 + n.subtitle.as_deref().map_or(0.0, |s| 10.0 + letters(s) * 6.5)),
         // (running: the title, at most about 22 letters of it, then a level bar and the percent)
         Activity::Transfer { title, state: TransferState::Running, .. } => chrome + letters(title).min(22.0) * 7.5 + 130.0,
@@ -402,7 +411,7 @@ pub fn expanded_height(kind: Kind) -> f32 {
         Kind::Headset | Kind::Power | Kind::Language | Kind::SafeToRemove => 120.0,
         // (the words, the track's bar and the buttons)
         Kind::Music => 160.0,
-        Kind::Transfer | Kind::AddOn => 120.0,
+        Kind::Transfer | Kind::AddOn | Kind::Code => 120.0,
     }
 }
 
@@ -523,6 +532,18 @@ mod tests {
         assert_eq!(LockKey::of(0x2D), None, "Insert has no state to show");
         let a = Activity::LockKey { key: LockKey::Caps, on: true };
         assert_eq!((a.kind(), content_width(&a), duration_ms(a.kind())), (Kind::LockKey, 180.0, 1500));
+    }
+
+    #[test]
+    fn a_code_waits_for_its_click_and_goes_soon_after_it() {
+        let code = |copied| Activity::Code { code: "482913".into(), app: "Phone Link".into(), copied };
+        let mut i = Island::new();
+        i.push(code(false), 0);
+        assert!(!i.tick(19_999));
+        i.push(code(true), 19_999);
+        assert!(!i.tick(21_000));
+        assert!(i.tick(21_499));
+        assert_eq!(i.form(), Form::Hidden);
     }
 
     #[test]
@@ -690,6 +711,7 @@ mod tests {
             Kind::SafeToRemove,
             Kind::Transfer,
             Kind::LockKey,
+            Kind::Code,
             Kind::AddOn,
         ] {
             assert!(!suppress_in_fullscreen(kind, true, true), "{kind:?} still shows in full screen");
