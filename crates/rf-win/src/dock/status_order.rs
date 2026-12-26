@@ -43,11 +43,13 @@ pub enum Readout {
     Github,
     /// How long the PC was used today.
     ScreenTime,
+    /// What is left of the AI plans' limits.
+    AiLimits,
 }
 
 impl Readout {
     /// In the order the island draws them.
-    pub const ALL: [Readout; 3] = [Readout::Load, Readout::Github, Readout::ScreenTime];
+    pub const ALL: [Readout; 4] = [Readout::Load, Readout::Github, Readout::ScreenTime, Readout::AiLimits];
 }
 
 impl Status {

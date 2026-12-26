@@ -90,6 +90,8 @@ mod plan;
 mod readout;
 mod github_activity;
 mod screen_time;
+mod ai_limits;
+pub use ai_limits::{STATUS_LINE_ARG, status_line as ai_status_line};
 pub(crate) mod popup_win;
 mod recent_apps;
 mod reorder;

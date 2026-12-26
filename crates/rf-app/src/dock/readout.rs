@@ -28,6 +28,7 @@ pub fn on(which: Readout, cx: &App) -> bool {
         Readout::Load => s.dock_system_load,
         Readout::Github => !s.dock_github_user.trim().is_empty(),
         Readout::ScreenTime => s.dock_screen_time,
+        Readout::AiLimits => s.dock_ai_limits,
     })
 }
 
@@ -37,6 +38,7 @@ pub fn turn_off(which: Readout, s: &mut Settings) {
         Readout::Load => s.dock_system_load = false,
         Readout::Github => s.dock_github_user.clear(),
         Readout::ScreenTime => s.dock_screen_time = false,
+        Readout::AiLimits => s.dock_ai_limits = false,
     }
 }
 
@@ -45,6 +47,7 @@ pub fn name(which: Readout) -> &'static str {
         Readout::Load => crate::t!("Sistem yükü"),
         Readout::Github => "GitHub",
         Readout::ScreenTime => crate::t!("Ekran süresi"),
+        Readout::AiLimits => crate::t!("Yapay zekâ sınırları"),
     }
 }
 
@@ -53,6 +56,7 @@ pub fn icon(which: Readout) -> L {
         Readout::Load => L::Cpu,
         Readout::Github => L::GitBranch,
         Readout::ScreenTime => L::Clock,
+        Readout::AiLimits => L::Gauge,
     }
 }
 
@@ -62,6 +66,7 @@ pub fn follow(which: Readout, cx: &mut gpui::Context<RightIsland>) -> Task<()> {
         Readout::Load => super::system_load::follow(cx),
         Readout::Github => super::github_activity::follow(cx),
         Readout::ScreenTime => super::screen_time::follow(cx),
+        Readout::AiLimits => super::ai_limits::follow(cx),
     }
 }
 
@@ -77,7 +82,8 @@ pub fn run(which: Readout, cx: &mut App) {
     match which {
         Readout::Load => super::actions::open_task_manager(),
         Readout::Github => super::github_activity::open(cx),
-        Readout::ScreenTime => {},
+        Readout::ScreenTime => {}
+        Readout::AiLimits => super::ai_limits::click(cx),
     }
 }
 
@@ -87,6 +93,7 @@ fn widest(which: Readout) -> &'static str {
         Readout::Load => "CPU 100%",
         Readout::Github => "999 +999",
         Readout::ScreenTime => "23:59",
+        Readout::AiLimits => "Claude 100%",
     }
 }
 

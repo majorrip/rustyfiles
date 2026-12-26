@@ -2,6 +2,7 @@
 
 pub mod contributions;
 pub mod screen_time;
+pub mod ai_limits;
 pub mod cliphist;
 pub mod ical;
 pub mod addrcmd;
