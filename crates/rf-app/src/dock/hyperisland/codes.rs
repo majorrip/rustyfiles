@@ -67,10 +67,20 @@ fn news(seen: &mut Option<HashSet<u32>>, toasts: &[Toast], now: i64) -> Option<(
     new.iter().find_map(|t| Some((codes::find(&t.title, &t.body)?, t.app.clone())))
 }
 
-/// The click on a code.
+/// The click on a code. The copy is marked so that Windows' clipboard history (Win+V) and ours leave it out: it would stay there long
+/// after the island has put the code away. Written on the clipboard's thread; the island says "copied" once it is.
 pub(super) fn copy(code: String, app: String, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
-    super::apply(Event::Push(Activity::Code { code, app, copied: true }), cx);
+    let (tx, rx) = futures::channel::oneshot::channel();
+    let text = code.clone();
+    rf_win::sta::run_clipboard(move |owner| {
+        let _ = tx.send(rf_win::cliphist::paste::copy_private(owner, &text));
+    });
+    cx.spawn(async move |cx| match rx.await {
+        Ok(Ok(())) => cx.update(|cx| super::apply(Event::Push(Activity::Code { code, app, copied: true }), cx)),
+        Ok(Err(e)) => log::warn!("login codes: not copied: {e}"),
+        Err(_) => {}
+    })
+    .detach();
 }
 
 #[cfg(test)]

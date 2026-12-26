@@ -168,6 +168,25 @@ fn add_exclude_format() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Puts a text on the clipboard that no history is to keep (a login code). The mark goes on first: if it cannot be set, the text is
+/// not written at all. `owner` is a window of the calling thread.
+pub fn copy_private(owner: windows::Win32::Foundation::HWND, text: &str) -> anyhow::Result<()> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::{EmptyClipboard, SetClipboardData};
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+
+    let units: Vec<u8> = text.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+    let _g = crate::clipboard::open(owner)?;
+    unsafe {
+        EmptyClipboard()?;
+    }
+    add_exclude_format()?;
+    unsafe {
+        SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(crate::clipboard::alloc(&units)?.0)))?;
+    }
+    Ok(())
+}
+
 /// Puts `kept` on the clipboard, marked as not to be recorded.
 fn write_clipboard(owner: windows::Win32::Foundation::HWND, kept: &Kept) -> anyhow::Result<()> {
     use windows::Win32::Foundation::HANDLE;
@@ -419,5 +438,20 @@ mod tests {
         f.fail_write = true;
         assert_eq!(paste_steps(&f, &text(), 7), PasteResult::Failed);
         assert_eq!(f.sent.get(), 0);
+    }
+}
+#[cfg(test)]
+mod tmp_private_copy {
+    #[test]
+    fn tmp_the_private_copy_has_its_mark_and_its_text() {
+        use windows::Win32::System::DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW};
+        let (tx, rx) = std::sync::mpsc::channel();
+        crate::sta::run_clipboard(move |o| { let _ = tx.send(super::copy_private(o, "482913").map_err(|e| e.to_string())); });
+        rx.recv().unwrap().unwrap();
+        let n = crate::wide::wide(rf_core::cliphist::privacy::FORMAT_EXCLUDE);
+        unsafe {
+            assert!(IsClipboardFormatAvailable(13).is_ok(), "text");
+            assert!(IsClipboardFormatAvailable(RegisterClipboardFormatW(windows::core::PCWSTR(n.as_ptr()))).is_ok(), "mark");
+        }
     }
 }

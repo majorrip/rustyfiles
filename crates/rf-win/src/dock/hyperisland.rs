@@ -339,6 +339,25 @@ impl Island {
         self.notice_hovered
     }
 
+    pub fn has_kind(&self, kind: Kind) -> bool {
+        self.live.iter().any(|(a, _)| a.kind() == kind)
+    }
+
+    /// The activity of this kind goes at once, whatever time it has left. True when there was one.
+    pub fn drop_kind(&mut self, kind: Kind) -> bool {
+        let front = self.compact().map(Activity::kind);
+        let before = self.live.len();
+        self.live.retain(|(a, _)| a.kind() != kind);
+        if front == Some(kind) {
+            self.expanded = false;
+        }
+        if self.live.is_empty() {
+            self.closed = false;
+            self.turns = 0;
+        }
+        self.live.len() != before
+    }
+
     /// Everything goes at once (the switch turned off, the Dock closing).
     pub fn clear(&mut self) {
         self.live.clear();
@@ -456,9 +475,10 @@ pub fn target_monitor(front: Option<Rect>, monitors: &[Rect], primary: Rect) -> 
 
 /// Whether an incoming activity should be skipped in full screen (issue 4747): with the switch on,
 /// song-change alerts stay away from full-screen programs (borderless included) while other alerts
-/// still show as before.
+/// still show as before. A login code never shows there: a film, a game or a presentation may have an audience, and the bell still
+/// has its notification.
 pub fn suppress_in_fullscreen(kind: Kind, full_screen: bool, hide_music_fullscreen: bool) -> bool {
-    full_screen && hide_music_fullscreen && kind == Kind::Music
+    full_screen && (kind == Kind::Code || hide_music_fullscreen && kind == Kind::Music)
 }
 
 #[cfg(test)]
@@ -711,10 +731,28 @@ mod tests {
             Kind::SafeToRemove,
             Kind::Transfer,
             Kind::LockKey,
-            Kind::Code,
             Kind::AddOn,
         ] {
             assert!(!suppress_in_fullscreen(kind, true, true), "{kind:?} still shows in full screen");
         }
+    }
+
+    #[test]
+    fn a_login_code_never_shows_in_full_screen_and_goes_when_it_begins() {
+        for hide_music in [true, false] {
+            assert!(suppress_in_fullscreen(Kind::Code, true, hide_music));
+            assert!(!suppress_in_fullscreen(Kind::Code, false, hide_music));
+        }
+        let code = || Activity::Code { code: "123456".into(), app: "Mail".into(), copied: false };
+        let mut i = Island::new();
+        assert!(!i.drop_kind(Kind::Code), "nothing there");
+        i.push(copying(0.1), 0);
+        i.push(code(), 0);
+        i.expand();
+        assert!(i.drop_kind(Kind::Code));
+        assert_eq!((i.form(), i.compact().map(Activity::kind)), (Form::Compact, Some(Kind::Transfer)), "what was under it stays, not opened");
+        i.clear();
+        i.push(code(), 0);
+        assert!(i.drop_kind(Kind::Code) && !i.has_live() && i.form() == Form::Hidden);
     }
 }

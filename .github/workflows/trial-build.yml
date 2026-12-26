@@ -1,0 +1,38 @@
+# Only on this fork: a portable copy of the branch, to try it on a real PC. Not part of any pull request.
+name: Trial build
+on:
+  push:
+    branches: [trial-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Release build
+        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+      - name: Lay out the portable copy
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory rustyfiles-trial/current, rustyfiles-trial/data | Out-Null
+          New-Item rustyfiles-trial/.portable | Out-Null
+          $r = 'target/release'
+          Copy-Item "$r/rustyfiles.exe", "$r/directlook.exe", "$r/rustyfiles-shellguard.exe", "$r/rustyfiles-elevated.exe", "$r/rustyfiles_dialog.dll", LICENSE rustyfiles-trial/current
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustyfiles-trial
+          path: rustyfiles-trial
+          include-hidden-files: true
+          if-no-files-found: error
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p rf-win --lib -- --nocapture tmp_the_private
+        timeout-minutes: 30
+      - run: cargo test -p rf-win -p rf-app --no-fail-fast -- --skip tmp_the_private
