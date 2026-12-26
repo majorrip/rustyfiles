@@ -1210,6 +1210,16 @@ fn tray_rows() -> Vec<Entry> {
             Control::Calendar(|s| s.dock_calendar_url.as_str(), |s, v| s.dock_calendar_url = v),
         ),
         e(
+            "dock-agenda",
+            "dock_agenda",
+            Tray,
+            dock,
+            L::ListChecks,
+            t!("Saatin panelinde yapılacaklar ve etkinlikler"),
+            Some(t!("Takvimin altında yapılacaklar listesi ve yazı satırı olur. \"Yarın 15:00 dişçi\" o güne bir etkinlik ekler, tarihi olmayan bir satır yapılacaklara gider. Liste bu bilgisayarda kalır; hatırlatma yapılmaz.")),
+            Control::Switch(|s| s.dock_agenda, |s, v| s.dock_agenda = v),
+        ),
+        e(
             "dock-own-notif",
             "dock_own_notifications",
             Tray,
@@ -2675,7 +2685,7 @@ mod tests {
         assert_eq!(ids(Section::AltTab), ["shell_own_switcher", "dock_switcher_hover_selects", "dock_switcher_glass", "dock_switcher_leave_grave", "dock_switcher_filter"]);
         assert_eq!(ids(Section::Keys), ["dock_leave_win_shift_s", "dock_leave_win_v"]);
         assert_eq!(ids(Section::HyperTask), ["dock_hypertask"]);
-        assert_eq!(ids(Section::Tray), ["shell_tray_host", "dock_tray_all_icons", "dock_tray_compact", "dock_tray_two_rows", "dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "dock_cc_windows_button", "shell_volume_keys", "dock_own_calendar", "dock_calendar_weeks", "dock_calendar_url", "dock_own_notifications", "dock_clock_seconds", "dock_clock_hide_date", "dock_battery_level", "dock_battery_block", "dock_network_speed", "dock_system_load", "dock_ai_limits", "dock_screen_time", "dock_github_user", "dock_show_desktop", "dock_language_hint"]);
+        assert_eq!(ids(Section::Tray), ["shell_tray_host", "dock_tray_all_icons", "dock_tray_compact", "dock_tray_two_rows", "dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "dock_cc_windows_button", "shell_volume_keys", "dock_own_calendar", "dock_calendar_weeks", "dock_calendar_url", "dock_agenda", "dock_own_notifications", "dock_clock_seconds", "dock_clock_hide_date", "dock_battery_level", "dock_battery_block", "dock_network_speed", "dock_system_load", "dock_ai_limits", "dock_screen_time", "dock_github_user", "dock_show_desktop", "dock_language_hint"]);
     }
 
     /// "Reset to defaults" on a page puts back the settings one sees there: a row that moves to another page takes its reset along.
